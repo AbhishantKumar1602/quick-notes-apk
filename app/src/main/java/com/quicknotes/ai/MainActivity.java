@@ -128,7 +128,11 @@ public class MainActivity extends AppCompatActivity {
         if (uri == null) return false;
         String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
         String path = uri.getPath() != null ? uri.getPath() : "";
-        return host.equals(BuildConfig.APP_HOST.toLowerCase()) && path.startsWith("/auth/callback");
+        boolean hostMatches = host.equals(BuildConfig.APP_HOST.toLowerCase())
+                || host.equals("hexova.blog")
+                || host.equals("www.hexova.blog")
+                || host.equals("quicknotes-ai.vercel.app");
+        return hostMatches && path.startsWith("/auth/callback");
     }
 
     private boolean isOAuthStartUri(Uri uri) {

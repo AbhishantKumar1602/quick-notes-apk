@@ -2,11 +2,11 @@
   "appName": "Quick Notes",
   "launcherName": "Quick Notes",
   "applicationId": "com.quicknotes.ai",
-  "hostName": "quicknotes-ai.vercel.app",
+  "hostName": "hexova.blog",
   "launchUrl": "/",
   "themeColor": "#FAF8F5",
   "backgroundColor": "#FAF8F5",
   "navigationColor": "#FAF8F5",
-  "versionCode": 4,
-  "versionName": "1.2.0"
+  "versionCode": 5,
+  "versionName": "1.2.1"
 }

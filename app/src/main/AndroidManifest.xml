@@ -40,14 +40,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Intercept OAuth /auth/callback from Chrome Custom Tab and bounce back into fullscreen app -->
+            <!-- Intercept OAuth /auth/callback on BOTH hexova.blog and quicknotes-ai.vercel.app -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="@string/hostName"
+                    android:host="hexova.blog"
+                    android:pathPrefix="/auth/callback" />
+                <data
+                    android:scheme="https"
+                    android:host="www.hexova.blog"
+                    android:pathPrefix="/auth/callback" />
+                <data
+                    android:scheme="https"
+                    android:host="quicknotes-ai.vercel.app"
                     android:pathPrefix="/auth/callback" />
             </intent-filter>
         </activity>
