@@ -26,6 +26,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -39,7 +41,6 @@ public class MainActivity extends AppCompatActivity {
     private View offlineOverlay;
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
-    private boolean hasLoadedOnce = false;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -100,11 +101,58 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        if (savedInstanceState != null) {
+        Uri deepLink = getIntent() != null ? getIntent().getData() : null;
+        if (deepLink != null && isAppCallbackUri(deepLink)) {
+            webView.loadUrl(deepLink.toString());
+        } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
             hideSplash();
         } else {
             webView.loadUrl(BuildConfig.APP_URL);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri deepLink = intent != null ? intent.getData() : null;
+        if (deepLink != null && isAppCallbackUri(deepLink)) {
+            // Bounce OAuth ?code=... straight back into WebView so PKCE cookies complete login inside the app!
+            offlineOverlay.setVisibility(View.GONE);
+            webView.loadUrl(deepLink.toString());
+        }
+    }
+
+    private boolean isAppCallbackUri(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+        String path = uri.getPath() != null ? uri.getPath() : "";
+        return host.equals(BuildConfig.APP_HOST.toLowerCase()) && path.startsWith("/auth/callback");
+    }
+
+    private boolean isOAuthStartUri(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+        String path = uri.getPath() != null ? uri.getPath().toLowerCase() : "";
+        return host.equals("accounts.google.com")
+                || (host.endsWith(".supabase.co") && path.startsWith("/auth/v1/authorize"));
+    }
+
+    private void openInChromeCustomTab(Uri uri) {
+        try {
+            CookieManager.getInstance().flush();
+            CustomTabColorSchemeParams colorParams = new CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(Color.parseColor("#FAF8F5"))
+                    .setNavigationBarColor(Color.parseColor("#FAF8F5"))
+                    .build();
+            CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                    .setDefaultColorSchemeParams(colorParams)
+                    .setShowTitle(true)
+                    .build();
+            customTabsIntent.launchUrl(this, uri);
+        } catch (Exception e) {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
         }
     }
 
@@ -123,12 +171,6 @@ public class MainActivity extends AppCompatActivity {
         settings.setUseWideViewPort(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-        // Clean mobile Chrome user-agent (removes "; wv" token so auth flows render cleanly)
-        String ua = settings.getUserAgentString();
-        if (ua != null) {
-            settings.setUserAgentString(ua.replace("; wv", ""));
-        }
-
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
@@ -140,7 +182,13 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
                 String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
 
-                // Open WhatsApp, phone, email, UPI intents in native apps
+                // 1. Open Google / Supabase OAuth in Chrome Custom Tab so user's saved Gmail accounts work 1-Tap!
+                if (isOAuthStartUri(uri)) {
+                    openInChromeCustomTab(uri);
+                    return true;
+                }
+
+                // 2. Open WhatsApp, phone, email, UPI intents in native apps
                 if (scheme.equals("whatsapp") || scheme.equals("tel") || scheme.equals("mailto")
                         || scheme.equals("upi") || host.equals("wa.me") || host.equals("api.whatsapp.com")) {
                     try {
@@ -151,14 +199,14 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
 
-                // Keep app, Supabase, and auth pages seamlessly inside fullscreen app
+                // 3. Keep everything else seamlessly inside fullscreen app
                 return false;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                hasLoadedOnce = true;
+                CookieManager.getInstance().flush();
                 offlineOverlay.setVisibility(View.GONE);
                 hideSplash();
             }
@@ -260,6 +308,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        CookieManager.getInstance().flush();
         if (webView != null) webView.onPause();
     }
 }
