@@ -33,21 +33,22 @@ android {
         versionCode (cfg.versionCode as Integer)
         versionName cfg.versionName.toString()
 
-        buildConfigField "String", "APP_URL", "\"${fullLaunchUrl}\""
-        buildConfigField "String", "APP_HOST", "\"${resolvedHost}\""
-
         resValue "string", "appName", resolvedAppName
         resValue "string", "launcherName", (cfg.launcherName ?: resolvedAppName).toString()
         resValue "string", "hostName", resolvedHost
         resValue "string", "launchUrl", fullLaunchUrl
+        resValue "string", "providerAuthority", "${resolvedAppId}.fileprovider"
+        resValue "string", "assetStatements", """[{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "web",
+                "site": "https://${resolvedHost}"
+            }
+        }]"""
 
         resValue "color", "colorPrimary", cfg.themeColor.toString()
         resValue "color", "backgroundColor", cfg.backgroundColor.toString()
         resValue "color", "navigationColor", cfg.navigationColor.toString()
-    }
-
-    buildFeatures {
-        buildConfig true
     }
 
     signingConfigs {
@@ -82,8 +83,5 @@ android {
 }
 
 dependencies {
-    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
-    implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.core:core:1.13.1'
-    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
 }
