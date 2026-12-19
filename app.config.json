@@ -4,9 +4,9 @@
   "applicationId": "com.quicknotes.ai",
   "hostName": "quicknotes-ai.vercel.app",
   "launchUrl": "/",
-  "themeColor": "#D97706",
+  "themeColor": "#FAF8F5",
   "backgroundColor": "#FAF8F5",
   "navigationColor": "#FAF8F5",
-  "versionCode": 2,
-  "versionName": "1.0.1"
+  "versionCode": 3,
+  "versionName": "1.1.0"
 }
