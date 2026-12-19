@@ -1,0 +1,115 @@
+name: Build Quick Notes Android APK & AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_host:
+        description: "Your live Vercel domain (e.g. quicknotes.vercel.app — without https://)"
+        required: false
+        default: ""
+      app_id:
+        description: "Android Package ID (e.g. com.quicknotes.ai)"
+        required: false
+        default: ""
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout standalone APK repo
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Resolve Signing Keystore (Secret or Auto-Generated)
+        id: keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS_PATH="$RUNNER_TEMP/quicknotes-release.jks"
+          KS_PASS="${KEYSTORE_PASSWORD:-quicknotes123}"
+          ALIAS="${KEY_ALIAS:-quicknotes}"
+          K_PASS="${KEY_PASSWORD:-quicknotes123}"
+
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$ALIAS" \
+              -storepass "$KS_PASS" \
+              -keypass "$K_PASS" \
+              -dname "CN=Quick Notes AI, OU=Mobile, O=Quick Notes, L=Gurugram, ST=Haryana, C=IN"
+          fi
+
+          SHA256=$(keytool -list -v -keystore "$KS_PATH" -alias "$ALIAS" -storepass "$KS_PASS" \
+            | grep -oE 'SHA256: ([0-9A-F]{2}:){31}[0-9A-F]{2}' | head -n 1 | sed 's/SHA256: //')
+
+          echo "KEYSTORE_PATH=$KS_PATH" >> $GITHUB_ENV
+          echo "KEYSTORE_PASSWORD=$KS_PASS" >> $GITHUB_ENV
+          echo "KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=$K_PASS" >> $GITHUB_ENV
+          echo "sha256=$SHA256" >> $GITHUB_OUTPUT
+
+      - name: Build Signed Release APK & Play Store AAB
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "${{ github.event.inputs.app_host }}" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS -PAPP_HOST=${{ github.event.inputs.app_host }}"
+          fi
+          if [ -n "${{ github.event.inputs.app_id }}" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS -PAPP_ID=${{ github.event.inputs.app_id }}"
+          fi
+          gradle assembleRelease bundleRelease $EXTRA_ARGS --no-daemon
+
+      - name: Package Outputs + Digital Asset Links (assetlinks.json)
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/QuickNotes-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/QuickNotes-release.aab
+
+          PKG_ID="${{ github.event.inputs.app_id }}"
+          if [ -z "$PKG_ID" ]; then
+            PKG_ID=$(python3 -c 'import json; print(json.load(open("app.config.json"))["applicationId"])')
+          fi
+
+          cat <<EOF > dist/assetlinks.json
+          [
+            {
+              "relation": ["delegate_permission/common.handle_all_urls"],
+              "target": {
+                "namespace": "android_app",
+                "package_name": "$PKG_ID",
+                "sha256_cert_fingerprints": [
+                  "${{ steps.keystore.outputs.sha256 }}"
+                ]
+              }
+            }
+          ]
+          EOF
+
+      - name: Upload QuickNotes APK, AAB & assetlinks.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickNotes-Android-Release
+          path: dist/
+          retention-days: 30

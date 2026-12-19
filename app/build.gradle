@@ -1,0 +1,88 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+def cfgFile = rootProject.file("app.config.json")
+def cfg = new JsonSlurper().parse(cfgFile)
+
+def resolvedHost = (project.hasProperty("APP_HOST") && project.property("APP_HOST").toString().trim())
+        ? project.property("APP_HOST").toString().trim().replaceFirst("^https?://", "").replaceAll("/+\$", "")
+        : cfg.hostName.toString().trim().replaceFirst("^https?://", "").replaceAll("/+\$", "")
+
+def resolvedAppId = (project.hasProperty("APP_ID") && project.property("APP_ID").toString().trim())
+        ? project.property("APP_ID").toString().trim()
+        : cfg.applicationId.toString().trim()
+
+def resolvedAppName = (project.hasProperty("APP_NAME") && project.property("APP_NAME").toString().trim())
+        ? project.property("APP_NAME").toString().trim()
+        : cfg.appName.toString().trim()
+
+def resolvedLaunchUrl = cfg.launchUrl?.toString() ?: "/"
+def fullLaunchUrl = "https://${resolvedHost}${resolvedLaunchUrl}"
+
+android {
+    namespace 'com.quicknotes.ai'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId resolvedAppId
+        minSdk 23
+        targetSdk 34
+        versionCode (cfg.versionCode as Integer)
+        versionName cfg.versionName.toString()
+
+        resValue "string", "appName", resolvedAppName
+        resValue "string", "launcherName", (cfg.launcherName ?: resolvedAppName).toString()
+        resValue "string", "hostName", resolvedHost
+        resValue "string", "launchUrl", fullLaunchUrl
+        resValue "string", "providerAuthority", "${resolvedAppId}.fileprovider"
+        resValue "string", "assetStatements", """[{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "web",
+                "site": "https://${resolvedHost}"
+            }
+        }]"""
+
+        resValue "color", "colorPrimary", cfg.themeColor.toString()
+        resValue "color", "backgroundColor", cfg.backgroundColor.toString()
+        resValue "color", "navigationColor", cfg.navigationColor.toString()
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("KEYSTORE_PATH")
+            if (ksPath && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: "quicknotes123"
+                keyAlias System.getenv("KEY_ALIAS") ?: "quicknotes"
+                keyPassword System.getenv("KEY_PASSWORD") ?: "quicknotes123"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
